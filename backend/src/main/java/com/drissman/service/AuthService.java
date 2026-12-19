@@ -33,7 +33,8 @@ public class AuthService {
     private final KernelAuthService kernelAuthService;
     private final WebClient.Builder webClientBuilder;
 
-    @Value("${app.superadmin.secret:DRISSMAN_SUPER_SECRET}")
+    /** Vide = création de Super Admin désactivée (aucun défaut versionné). */
+    @Value("${app.superadmin.secret:}")
     private String superAdminSecret;
 
     @Value("${google.client.id}")
@@ -55,6 +56,9 @@ public class AuthService {
                     final User.Role userRole = roleTemp;
 
                     if (userRole == User.Role.SUPER_ADMIN) {
+                        if (superAdminSecret == null || superAdminSecret.isBlank()) {
+                            return Mono.error(new ResponseStatusException(HttpStatus.FORBIDDEN, "Création de compte Super Admin désactivée"));
+                        }
                         if (request.getSecretCode() == null || !request.getSecretCode().equals(superAdminSecret)) {
                             return Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Code secret Super Admin invalide"));
                         }

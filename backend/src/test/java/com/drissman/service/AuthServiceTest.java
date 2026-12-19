@@ -12,13 +12,18 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -64,6 +69,7 @@ class AuthServiceTest {
 
                 when(userRepository.save(any(User.class))).thenReturn(Mono.just(savedUser));
                 when(jwtTokenProvider.generateToken(any(), any(), any(), any())).thenReturn("mockToken");
+                when(kernelAuthService.syncUser(any(User.class))).thenReturn(Mono.empty());
 
                 Mono<AuthResponse> result = authService.register(request);
 
@@ -71,5 +77,42 @@ class AuthServiceTest {
                                 .expectNextMatches(response -> response.getToken().equals("mockToken") &&
                                                 response.getUser().getRole().equals("CANDIDAT"))
                                 .verifyComplete();
+        }
+
+        private RegisterRequest superAdminRequest(String secretCode) {
+                RegisterRequest request = new RegisterRequest();
+                request.setEmail("root@example.com");
+                request.setPassword("password123");
+                request.setFirstName("Root");
+                request.setLastName("Admin");
+                request.setRole("SUPER_ADMIN");
+                request.setSecretCode(secretCode);
+                return request;
+        }
+
+        @Test
+        void registerSuperAdmin_refusedWhenSecretNotConfigured() {
+                // Aucun défaut versionné : secret vide = création désactivée,
+                // même si le client envoie un code vide.
+                ReflectionTestUtils.setField(authService, "superAdminSecret", "");
+                when(userRepository.existsByEmail("root@example.com")).thenReturn(Mono.just(false));
+
+                StepVerifier.create(authService.register(superAdminRequest("")))
+                                .expectErrorMatches(e -> e instanceof ResponseStatusException rse
+                                                && rse.getStatusCode() == HttpStatus.FORBIDDEN)
+                                .verify();
+                verify(userRepository, never()).save(any(User.class));
+        }
+
+        @Test
+        void registerSuperAdmin_refusedWithWrongSecret() {
+                ReflectionTestUtils.setField(authService, "superAdminSecret", "le-vrai-secret");
+                when(userRepository.existsByEmail("root@example.com")).thenReturn(Mono.just(false));
+
+                StepVerifier.create(authService.register(superAdminRequest("mauvais")))
+                                .expectErrorMatches(e -> e instanceof ResponseStatusException rse
+                                                && rse.getStatusCode() == HttpStatus.UNAUTHORIZED)
+                                .verify();
+                verify(userRepository, never()).save(any(User.class));
         }
 }

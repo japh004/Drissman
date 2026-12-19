@@ -25,6 +25,10 @@ import java.util.Map;
  *
  * Best-effort : si le kernel est indisponible ou non configuré, l'appelant
  * retombe sur le flux local (facture PENDING confirmée par l'école).
+ *
+ * ⚠️ NON BRANCHÉ pour l'instant (PaymentService utilise KernelPaymentGatewayClient,
+ * qui n'envoie ni callbackUrl ni serviceCode). Conservé volontairement : c'est la
+ * base de l'adaptateur de paiement du lot L5 (docs/ROADMAP.md, section 0).
  */
 @Service
 @RequiredArgsConstructor

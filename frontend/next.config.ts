@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Requis par frontend/Dockerfile (copie de .next/standalone).
+  output: "standalone",
   images: {
     remotePatterns: [
       {
