@@ -2,6 +2,40 @@
 
 *Établie le 12/11/2026. Ce document fait référence pour savoir qui fait quoi, dans quel ordre et avec quelle priorité. Il évolue : chaque PR qui termine une tâche coche la ligne correspondante.*
 
+## 0. Nouveau cap (19/12/2026) — prioritaire sur le reste du document
+
+**Décisions du lead :**
+
+| Sujet | Décision |
+|---|---|
+| Déploiement | Aucune version de ce code n'est en prod. Redéploiement **manuel**, sur une **base de données neuve**. |
+| Kernel | **Modèle B** : l'école est l'**organisation Kernel** de son gérant (business actor certifié Yowyob) ; chaque **emplacement** de l'école est une **agence** de cette organisation. Le Modèle A (organisation unique) est abandonné. |
+| Connexion | **SSO complet Yowyob One ID** (OIDC, code d'autorisation + PKCE) : connexion et création de compte se font sur `auth.yowyob.com`. Plus de formulaire, de mot de passe, de login Google ni de compte miroir chez Drissman. |
+| Délégation | Tout ce que le Kernel sait faire lui est délégué : identité, organisations et sites, paiement, comptabilité, fichiers, KYC, notifications, moniteurs (RH), véhicules, recherche. Restent chez nous : séances, offres, modules, promotions, inscriptions, rôles métier, chat, avis, quiz. |
+| Paiement | 100 % via l'API de paiement Kernel (MyCoolPay / Stripe), avec `callbackUrl`, revérification et rapprochement. **Reversement aux écoles (séquestre ou direct) : à définir plus tard**, le code prévoit un port pour l'ajouter. |
+| Architecture | Le backend est en couches, pas hexagonal : on introduit des **ports** (interfaces métier) et des **adaptateurs Kernel** avant de brancher les nouvelles intégrations. |
+
+**Conséquences sur les tâches existantes :**
+- **Caduques** : P1.5 et P1.6 (réparation des données de l'ancienne prod), P2.5 (Modèle A), le login Google de P2.4, P1.4 côté `SUPERADMIN_SECRET` (le Super Admin vient du SSO).
+- **Absorbées** : P2.4 → lot SSO ; P4.2 KYC, P4.3 HRM, P4.4 Search → lot Délégations ; P4.5 Wallet → reporté avec le reversement.
+- **Inchangées** : P2.1 (rôles, simplifié par le SSO), P2.2 (séances), P2.3 (paiement, élargi), finitions F.x.
+
+**Lots du nouveau plan** (effort en jours-personne) :
+
+| Lot | Contenu | Effort |
+|---|---|---|
+| L0 Cadrage | Décisions (fait), demande aux admins Yowyob (`docs/DEMANDE-ADMIN-YOWYOB.md`) | 2–3 j |
+| L1 Socle | Fusion de la phase 1, retrait des secrets par défaut, compose/CI du redéploiement, retrait du code Kernel mort — **code fait sur `chore/l1-socle`, PR à ouvrir** | 4–5 j |
+| L2 Ports hexagonaux | Ports identité, paiement, organisations/sites, fichiers, notifications, ressources, recherche ; adaptateurs Kernel ; faux pour les tests | 6 j |
+| L3 SSO | Backend (échange du code, validation RS256 via JWKS, profil créé à la 1re connexion, refresh, logout), front, app mobile | 15 j |
+| L4 Écoles et sites | Organisation du gérant, agences, écrans de sites, offres/séances/véhicules/moniteurs rattachés à un site, recherche par site | 16–18 j |
+| L5 Paiement | `callbackUrl`, méthodes MTN/Orange, rapprochement, espèces sans passerelle, STUDENT après paiement, remboursement, miroir comptable | 10–12 j |
+| L6 Délégations | Fichiers, notifications, KYC, moniteurs (RH), véhicules et GPS, recherche | 18–20 j |
+| L7 Métier restant | P2.2, P2.1, finitions F.x, contrats mobile | 20–23 j |
+| L8 Durcissement | Supervision, sauvegardes, procédure de déploiement, revue de sécurité, recette en préprod | 6–8 j |
+
+**Chemin critique : les administrateurs Yowyob** (ClientApplication, adresses de retour SSO, marchand MyCoolPay). Voir `docs/DEMANDE-ADMIN-YOWYOB.md`.
+
 ## 1. Où en est le projet
 
 - **Deux backends ont coexisté.** L'équipe web a construit un backend (dernière version web pure : `f9069cf`, 24/07/2026). L'équipe mobile l'a forké, puis a fusionné son fork dans ce dépôt le 29/07 (`5360e1b`). **La prod tourne sur le backend mobile**, dont le métier est aujourd'hui identique à celui de ce dépôt.
@@ -22,8 +56,8 @@
 | Durée d'une séance | Arrondie à l'heure la plus proche, **minimum 1 h**. Même règle pour le contrôle et le débit. Fin ≤ début refusée. |
 | Paiement | **Mobile** (passerelle Kernel unifiée Stripe / MyCoolPay), avec en plus : confirmation manuelle par le gérant, espèces (CASH) sans passerelle, aucune nouvelle tentative sans vérifier l'ancienne. |
 | Rôles | `VISITOR` → `CANDIDAT` → **`STUDENT` seulement après paiement**. Pas d'auto-inscription en `MONITOR` : c'est le gérant qui crée les moniteurs. |
-| Connexion | **Mobile** : bloquée tant que l'email n'est pas vérifié côté Kernel. Login **Google** disponible aussi sur le web. |
-| Kernel | **Modèle A** : une seule organisation Kernel (Drissman). Les auto-écoles ne sont pas des organisations Kernel. |
+| Connexion | ~~Mobile, login Google~~ → **remplacé le 19/12 par le SSO Yowyob One ID** (section 0). |
+| Kernel | ~~Modèle A~~ → **remplacé le 19/12 par le Modèle B** : école = organisation Kernel, site = agence (section 0). |
 | Ajouts du mobile | Gardés s'ils sont cohérents avec le web et le Kernel, retirés sinon (voir lots). |
 
 ## 2. Indice de criticité
