@@ -31,7 +31,7 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class KernelFileService {
+public class KernelFileService implements com.drissman.domain.port.FileArchive {
 
     private final KernelAuthService kernelAuthService;
     private final UserRepository userRepository;
@@ -49,6 +49,7 @@ public class KernelFileService {
     private String tenantId;
 
     /** Archive le fichier dans le kernel au nom de l'utilisateur (miroir). */
+    @Override
     public void archiveInBackground(UUID uploaderUserId, byte[] bytes, String filename,
             String contentType, String documentType) {
         userRepository.findById(uploaderUserId)

@@ -33,7 +33,7 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class KernelResourceService {
+public class KernelResourceService implements com.drissman.domain.port.VehicleRegistry {
 
     private final KernelClient kernelClient;
     private final KernelAuthService kernelAuthService;
@@ -42,6 +42,11 @@ public class KernelResourceService {
     private final VehicleRepository vehicleRepository;
 
     /** Crée la Resource kernel du véhicule et mémorise son id. */
+    @Override
+    public void registerInBackground(Vehicle vehicle) {
+        mirrorVehicleInBackground(vehicle);
+    }
+
     public void mirrorVehicleInBackground(Vehicle vehicle) {
         mirrorVehicle(vehicle)
                 .subscribeOn(Schedulers.boundedElastic())
@@ -53,6 +58,7 @@ public class KernelResourceService {
     }
 
     /** Pousse la position GPS vers l'historique kernel du véhicule. */
+    @Override
     public void pushPositionInBackground(Vehicle vehicle) {
         if (vehicle.getKernelResourceId() == null || vehicle.getLatitude() == null) {
             return;

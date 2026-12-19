@@ -5,7 +5,7 @@ import com.drissman.domain.entity.Vehicle;
 import com.drissman.domain.entity.VehiclePosition;
 import com.drissman.domain.repository.VehiclePositionRepository;
 import com.drissman.domain.repository.VehicleRepository;
-import com.drissman.kernel.KernelResourceService;
+import com.drissman.domain.port.VehicleRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -38,7 +38,7 @@ public class VehicleService {
 
     private final VehicleRepository vehicleRepository;
     private final VehiclePositionRepository positionRepository;
-    private final KernelResourceService kernelResourceService;
+    private final VehicleRegistry vehicleRegistry;
 
     /** Un flux de diffusion par école (multicast, sans replay). */
     private final Map<UUID, Sinks.Many<VehicleDto>> schoolStreams = new ConcurrentHashMap<>();
@@ -55,7 +55,7 @@ public class VehicleService {
                 .createdAt(LocalDateTime.now())
                 .build();
         return vehicleRepository.save(vehicle)
-                .doOnNext(kernelResourceService::mirrorVehicleInBackground)
+                .doOnNext(vehicleRegistry::registerInBackground)
                 .map(this::toDto);
     }
 
@@ -116,7 +116,7 @@ public class VehicleService {
                     return positionRepository.save(position)
                             .then(vehicleRepository.save(vehicle));
                 })
-                .doOnNext(kernelResourceService::pushPositionInBackground)
+                .doOnNext(vehicleRegistry::pushPositionInBackground)
                 .map(this::toDto)
                 .doOnNext(dto -> broadcast(dto.getSchoolId(), dto));
     }

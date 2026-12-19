@@ -1,0 +1,15 @@
+## Configuration de DÉVELOPPEMENT LOCAL — à copier en application-local.properties
+## (même dossier, gitignoré). Chargée par le profil `local`, actif par défaut.
+## Ne JAMAIS mettre ici une valeur de production.
+
+## Secret JWT de dev (>= 256 bits). Générer le vôtre : openssl rand -base64 48
+jwt.secret=change-me-local-dev-only-0123456789abcdefghijklmnopqrstuvwxyzABCD
+
+## Kernel coupé en local : sinon chaque compte de test crée un vrai compte Yowyob.
+kernel.base-url=http://127.0.0.1:9
+
+## Facultatif : autoriser la création d'un Super Admin en local.
+# app.superadmin.secret=local-superadmin
+
+## Données de démo.
+spring.liquibase.contexts=dev

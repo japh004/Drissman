@@ -29,20 +29,19 @@ services:
       KERNEL_CLIENT_ID: "${KERNEL_CLIENT_ID:?requis dans .env}"
       KERNEL_API_KEY: "${KERNEL_API_KEY:?requis dans .env}"
       KERNEL_TENANT_ID: "${KERNEL_TENANT_ID:?requis dans .env}"
-      # MODÈLE A : organisation kernel UNIQUE de Drissman (créée une fois sur
-      # ksm.yowyob.com). Optionnelle : sans elle, les appels org-scopés font SKIP.
+      # Organisation kernel de la PLATEFORME Drissman (Modèle B : les écoles ont
+      # chacune leur organisation). Optionnelle : sans elle, les appels
+      # org-scopés de la plateforme font SKIP.
       KERNEL_ORGANIZATION_ID: "${KERNEL_ORGANIZATION_ID:-}"
       # Payment Core kernel : URL publique notifiée par le kernel (statut final).
-      KERNEL_PAYMENT_CALLBACK_URL: "https://drisman.yowyob.com/drisman-api/api/payments/webhook"
+      # Domaine à UN « s », chemin backend à DEUX « s ».
+      KERNEL_PAYMENT_CALLBACK_URL: "https://drisman.yowyob.com/drissman-api/api/payments/webhook"
       # --- Secrets applicatifs ---
       JWT_SECRET: "${JWT_SECRET:?requis dans .env}"
-      SUPERADMIN_SECRET: "${SUPERADMIN_SECRET:?requis dans .env}"
-      # --- Yowyob Payment (paiement carte) ---
-      PAYMENT_EMAIL: "${PAYMENT_EMAIL:-}"
-      PAYMENT_PASSWORD: "${PAYMENT_PASSWORD:-}"
-      PAYMENT_WALLET_ID: "${PAYMENT_WALLET_ID:-}"
-      # --- CORS (frontend Vercel + domaine yowyob) ---
-      APP_CORS_ALLOWED_ORIGINS: "${APP_CORS_ALLOWED_ORIGINS:-https://drissman0.vercel.app}"
+      # Vide = création de Super Admin désactivée.
+      SUPERADMIN_SECRET: "${SUPERADMIN_SECRET:-}"
+      # --- CORS : origine du frontend servi par ce même compose ---
+      APP_CORS_ALLOWED_ORIGINS: "${APP_CORS_ALLOWED_ORIGINS:-https://drisman.yowyob.com}"
       # --- Derrière Traefik en path-routing ---
       SERVER_FORWARD_HEADERS_STRATEGY: "framework"
       # --- Uploads d'images (dossier inscriptible, persiste via volume) ---
@@ -58,7 +57,7 @@ services:
     labels:
       - "traefik.enable=true"
       # Un domaine, backend sous /drissman-api (option B recommandée)
-      - "traefik.http.routers.drissman.rule=Host(`drissman.yowyob.com`) && PathPrefix(`/drissman-api`)"
+      - "traefik.http.routers.drissman.rule=Host(`drisman.yowyob.com`) && PathPrefix(`/drissman-api`)"
       - "traefik.http.routers.drissman.entrypoints=websecure"
       - "traefik.http.routers.drissman.tls=true"
       - "traefik.http.routers.drissman.tls.certresolver=letsencrypt"
@@ -66,6 +65,32 @@ services:
       - "traefik.http.middlewares.drissman-strip.stripprefix.prefixes=/drissman-api"
       - "traefik.http.routers.drissman.middlewares=drissman-strip"
       - "traefik.http.services.drissman.loadbalancer.server.port=8080"
+      - "traefik.docker.network=yowyob"
+    networks:
+      - yowyob
+
+  # Frontend Next.js (standalone). NEXT_PUBLIC_API_URL est BAKÉE AU BUILD
+  # (frontend/Dockerfile) : changer l'URL du backend impose de reconstruire.
+  drissman-frontend:
+    image: "${FRONT_IMAGE:?FRONT_IMAGE requis - construit par le CI}"
+    container_name: drissman-frontend
+    pull_policy: never
+    restart: unless-stopped
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: "https://drisman.yowyob.com/drissman-api"
+    depends_on:
+      - drissman-backend
+    labels:
+      - "traefik.enable=true"
+      # Tout le domaine, SAUF /drissman-api (routeur backend, priorité 100).
+      - "traefik.http.routers.drissman-front.rule=Host(`drisman.yowyob.com`)"
+      - "traefik.http.routers.drissman-front.entrypoints=websecure"
+      - "traefik.http.routers.drissman-front.tls=true"
+      - "traefik.http.routers.drissman-front.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.drissman-front.priority=10"
+      - "traefik.http.services.drissman-front.loadbalancer.server.port=3000"
       - "traefik.docker.network=yowyob"
     networks:
       - yowyob

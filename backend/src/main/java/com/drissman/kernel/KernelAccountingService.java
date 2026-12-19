@@ -33,12 +33,17 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class KernelAccountingService {
+public class KernelAccountingService implements com.drissman.domain.port.AccountingLedger {
 
     private final KernelClient kernelClient;
     private final KernelAuthService kernelAuthService;
     private final SchoolRepository schoolRepository;
     private final UserRepository userRepository;
+
+    @Override
+    public void recordPaidInvoice(Invoice invoice) {
+        reflectPaidInvoiceInBackground(invoice);
+    }
 
     /** Reflète une facture PAID vers le cashier-core, sans bloquer le flux local. */
     public void reflectPaidInvoiceInBackground(Invoice invoice) {
