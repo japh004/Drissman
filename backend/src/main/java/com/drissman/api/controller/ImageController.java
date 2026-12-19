@@ -1,6 +1,6 @@
 package com.drissman.api.controller;
 
-import com.drissman.kernel.KernelFileService;
+import com.drissman.domain.port.FileArchive;
 import com.drissman.service.ImageStorageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
@@ -21,7 +21,7 @@ import java.util.UUID;
 public class ImageController {
 
     private final ImageStorageService storageService;
-    private final KernelFileService kernelFileService;
+    private final FileArchive fileArchive;
 
     /**
      * Upload d'image (ex. présentation d'un cours) : stockage local pour le
@@ -46,7 +46,7 @@ public class ImageController {
                                         String contentType = filePart.headers().getContentType() != null
                                                 ? filePart.headers().getContentType().toString()
                                                 : MediaType.IMAGE_JPEG_VALUE;
-                                        kernelFileService.archiveInBackground(
+                                        fileArchive.archiveInBackground(
                                                 UUID.fromString(principal.getName()),
                                                 bytes, filePart.filename(), contentType, "COURSE_IMAGE");
                                     }

@@ -26,7 +26,7 @@
 |---|---|---|
 | L0 Cadrage | Décisions (fait), demande aux admins Yowyob (`docs/DEMANDE-ADMIN-YOWYOB.md`) | 2–3 j |
 | L1 Socle | Fusion de la phase 1, retrait des secrets par défaut, compose/CI du redéploiement, retrait du code Kernel mort — **code fait sur `chore/l1-socle`, PR à ouvrir** | 4–5 j |
-| L2 Ports hexagonaux | Ports identité, paiement, organisations/sites, fichiers, notifications, ressources, recherche ; adaptateurs Kernel ; faux pour les tests | 6 j |
+| L2 Ports hexagonaux | Ports identité, paiement, comptabilité, reversement, fichiers, KYC, véhicules ; adaptateurs Kernel ; faux pour les tests ; test d'architecture. Ports organisations/sites → L4, notifications et recherche → L6 — **code fait sur `feat/l2-ports`, PR à ouvrir** | 6 j |
 | L3 SSO | Backend (échange du code, validation RS256 via JWKS, profil créé à la 1re connexion, refresh, logout), front, app mobile | 15 j |
 | L4 Écoles et sites | Organisation du gérant, agences, écrans de sites, offres/séances/véhicules/moniteurs rattachés à un site, recherche par site | 16–18 j |
 | L5 Paiement | `callbackUrl`, méthodes MTN/Orange, rapprochement, espèces sans passerelle, STUDENT après paiement, remboursement, miroir comptable | 10–12 j |

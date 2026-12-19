@@ -8,7 +8,7 @@ import com.drissman.domain.entity.School;
 import com.drissman.domain.entity.User;
 import com.drissman.domain.repository.SchoolRepository;
 import com.drissman.domain.repository.UserRepository;
-import com.drissman.kernel.KernelAuthService;
+import com.drissman.domain.port.IdentityProvider;
 import com.drissman.security.JwtTokenProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -30,7 +30,7 @@ public class AuthService {
     private final SchoolRepository schoolRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
-    private final KernelAuthService kernelAuthService;
+    private final IdentityProvider identityProvider;
     private final WebClient.Builder webClientBuilder;
 
     /** Vide = création de Super Admin désactivée (aucun défaut versionné). */
@@ -229,7 +229,7 @@ public class AuthService {
      * Attend la synchro pour pouvoir intercepter l'erreur de vérification d'email.
      */
     private Mono<AuthResponse> authenticated(User user) {
-        return kernelAuthService.syncUser(user)
+        return identityProvider.synchronize(user)
                 .thenReturn(createAuthResponse(user))
                 .onErrorResume(e -> {
                     if (e.getMessage() != null && e.getMessage().contains("EMAIL_VERIFICATION_REQUIRED")) {

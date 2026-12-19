@@ -31,7 +31,7 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class KernelAuthService {
+public class KernelAuthService implements com.drissman.domain.port.IdentityProvider {
 
     private final KernelClient kernelClient;
     private final KernelTokenStore tokenStore;
@@ -74,6 +74,11 @@ public class KernelAuthService {
      * Stratégie login-first : tente le login kernel avec le mot de passe dérivé ;
      * si le compte n'existe pas encore, le crée (sign-up) puis stocke le token.
      */
+    @Override
+    public Mono<Void> synchronize(User user) {
+        return syncUser(user);
+    }
+
     public Mono<Void> syncUser(User user) {
         String kernelPassword = derivedPassword(user.getId());
         return kernelLogin(user.getEmail(), kernelPassword)

@@ -8,7 +8,7 @@ import com.drissman.domain.entity.User;
 import com.drissman.domain.repository.MonitorRepository;
 import com.drissman.domain.repository.SchoolDocumentRepository;
 import com.drissman.domain.repository.SchoolRepository;
-import com.drissman.kernel.KernelDocumentService;
+import com.drissman.domain.port.KycDocumentArchive;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -41,7 +41,7 @@ public class SchoolDocumentService {
     private final MonitorRepository monitorRepository;
     private final com.drissman.domain.repository.UserRepository userRepository;
     private final ImageStorageService storageService;
-    private final KernelDocumentService kernelDocumentService;
+    private final KycDocumentArchive kycDocumentArchive;
 
     /** Téléverse une pièce de l'AUTO-ÉCOLE du gérant, puis renvoie la checklist à jour. */
     public Mono<List<DocumentChecklistItemDto>> upload(User schoolAdmin, byte[] bytes, String filename,
@@ -183,7 +183,7 @@ public class SchoolDocumentService {
                 .doOnNext(doc -> {
                     // Miroir Kernel best-effort si la pièce a été rattachée au Document-hub.
                     if (doc.getKernelDocumentLinkId() != null) {
-                        kernelDocumentService.review(reviewer, doc.getKernelDocumentLinkId(), kernelStatus, trimmedNotes)
+                        kycDocumentArchive.review(reviewer, doc.getKernelDocumentLinkId(), kernelStatus, trimmedNotes)
                                 .subscribeOn(Schedulers.boundedElastic())
                                 .subscribe(v -> {}, e -> log.debug("Miroir review kernel indisponible pour {} : {}",
                                         doc.getId(), e.getMessage()));
@@ -200,12 +200,12 @@ public class SchoolDocumentService {
         resolveSubjectKernelUserId(schoolAdmin, saved, category)
                 .defaultIfEmpty(NO_SUBJECT)
                 .flatMap(subject -> schoolRepository.findById(saved.getSchoolId())
-                        .flatMap((School school) -> kernelDocumentService
+                        .flatMap((School school) -> kycDocumentArchive
                                 .archiveAndAttach(schoolAdmin, school, bytes, filename, contentType,
                                         category.name(), category.personal(),
                                         NO_SUBJECT.equals(subject) ? null : subject)
                                 .flatMap(refs -> {
-                                    saved.setKernelFileId(refs.kernelFileId());
+                                    saved.setKernelFileId(refs.fileId());
                                     saved.setKernelDocumentLinkId(refs.documentLinkId());
                                     saved.setUpdatedAt(LocalDateTime.now());
                                     return documentRepository.save(saved);

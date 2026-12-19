@@ -8,8 +8,9 @@ import com.drissman.domain.repository.EnrollmentRepository;
 import com.drissman.domain.repository.InvoiceRepository;
 import com.drissman.domain.repository.OfferRepository;
 import com.drissman.domain.repository.UserRepository;
-import com.drissman.kernel.KernelAccountingService;
-import com.drissman.kernel.KernelPaymentGatewayClient;
+import com.drissman.domain.port.AccountingLedger;
+import com.drissman.domain.port.PaymentGateway;
+import com.drissman.domain.port.SchoolPayout;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -42,8 +43,9 @@ public class PaymentService {
     private final EnrollmentRepository enrollmentRepository;
     private final OfferRepository offerRepository;
     private final UserRepository userRepository;
-    private final KernelPaymentGatewayClient kernelPaymentGatewayClient;
-    private final KernelAccountingService kernelAccountingService;
+    private final PaymentGateway paymentGateway;
+    private final AccountingLedger accountingLedger;
+    private final SchoolPayout schoolPayout;
 
     public Mono<PaymentDto> initiate(UUID userId, InitiatePaymentRequest request) {
         Invoice.PaymentMethod method;
@@ -100,24 +102,24 @@ public class PaymentService {
                             .createdAt(LocalDateTime.now())
                             .build();
 
-                    String provider = (method == Invoice.PaymentMethod.CARD) ? "STRIPE" : "MYCOOLPAY";
-                    String gatewayMethod = (method == Invoice.PaymentMethod.CARD) ? "CARD" : "MOBILE_MONEY";
-                    
-                    return kernelPaymentGatewayClient.initiatePayment(
+                    // NB : CASH part encore en Mobile Money (bug connu, corrigé au lot L5).
+                    PaymentGateway.Channel channel = (method == Invoice.PaymentMethod.CARD)
+                            ? PaymentGateway.Channel.CARD
+                            : PaymentGateway.Channel.MOBILE_MONEY;
+
+                    return paymentGateway.createOrder(new PaymentGateway.OrderRequest(
                                 invoice.getPaymentReference(),
                                 invoice.getAmount(),
-                                provider,
-                                gatewayMethod,
+                                channel,
                                 phone,
-                                "Paiement inscription Drissman " + invoice.getPaymentReference()
-                            )
-                            .flatMap(tx -> {
-                                invoice.setProviderReference(tx.path("id").asText(null));
+                                "Paiement inscription Drissman " + invoice.getPaymentReference()))
+                            .flatMap(order -> {
+                                invoice.setProviderReference(order.id());
                                 return invoiceRepository.save(invoice)
                                         .map(saved -> {
                                             // Mobile Money n'a généralement pas d'URL de redirection :
                                             // ConcurrentHashMap refuse les null (NPE → faux 502).
-                                            String redirectUrl = tx.path("redirectUrl").asText(null);
+                                            String redirectUrl = order.redirectUrl();
                                             if (saved.getId() != null && redirectUrl != null && !redirectUrl.isBlank()) {
                                                 checkoutUrls.put(saved.getId(), redirectUrl);
                                             }
@@ -150,8 +152,8 @@ public class PaymentService {
                             || invoice.getProviderReference() == null) {
                         return Mono.just(invoice);
                     }
-                    return kernelPaymentGatewayClient.getPaymentOrder(invoice.getProviderReference())
-                            .flatMap(tx -> applyGatewayStatus(invoice, tx))
+                    return paymentGateway.getOrder(invoice.getProviderReference())
+                            .flatMap(order -> applyGatewayStatus(invoice, order))
                             .onErrorResume(e -> {
                                 log.debug("Prestataire injoignable pour {} : {}",
                                         invoice.getPaymentReference(), e.getMessage());
@@ -225,8 +227,8 @@ public class PaymentService {
         // réel auprès de la passerelle avant toute transition.
         return invoiceRepository.findByProviderReference(providerReference)
                 .filter(invoice -> invoice.getStatus() == Invoice.InvoiceStatus.PENDING)
-                .flatMap(invoice -> kernelPaymentGatewayClient.getPaymentOrder(providerReference)
-                        .flatMap(tx -> applyGatewayStatus(invoice, tx))
+                .flatMap(invoice -> paymentGateway.getOrder(providerReference)
+                        .flatMap(order -> applyGatewayStatus(invoice, order))
                         .onErrorResume(e -> {
                             log.warn("Webhook {} : statut passerelle illisible ({}), facture laissée PENDING",
                                     providerReference, e.getMessage());
@@ -239,31 +241,39 @@ public class PaymentService {
      * Applique le statut lu auprès de la passerelle à une facture PENDING.
      * Seule source de vérité pour les transitions PAID / FAILED.
      */
-    private Mono<Invoice> applyGatewayStatus(Invoice invoice, com.fasterxml.jackson.databind.JsonNode tx) {
-        String status = tx.path("status").asText("").trim().toUpperCase(Locale.ROOT);
-        if (status.equals("SUCCESS") || status.equals("COMPLETED")
-                || status.equals("PAID") || status.equals("SUCCEEDED")) {
+    private Mono<Invoice> applyGatewayStatus(Invoice invoice, PaymentGateway.Order order) {
+        if (order.status() == PaymentGateway.Status.PAID) {
             return finalizePaid(invoice);
         }
-        if (status.equals("FAILED") || status.equals("CANCELLED") || status.equals("EXPIRED")) {
+        if (order.status() == PaymentGateway.Status.FAILED) {
             invoice.setStatus(Invoice.InvoiceStatus.FAILED);
             return invoiceRepository.save(invoice);
         }
         // Toujours en attente : réexpose l'URL de paiement.
-        String url = tx.path("redirectUrl").asText(null);
+        String url = order.redirectUrl();
         if (invoice.getId() != null && url != null && !url.isBlank()) {
             checkoutUrls.put(invoice.getId(), url);
         }
         return Mono.just(invoice);
     }
 
-    /** Transition unique vers PAID : facture réglée, inscription activée, reflet cashier-core. */
+    /**
+     * Transition unique vers PAID : facture réglée, inscription activée, reflet
+     * comptable et déclenchement du reversement à l'école (best-effort).
+     */
     private Mono<Invoice> finalizePaid(Invoice invoice) {
         invoice.setStatus(Invoice.InvoiceStatus.PAID);
         invoice.setPaidAt(LocalDateTime.now());
         return invoiceRepository.save(invoice)
                 .flatMap(saved -> activateEnrollment(saved).thenReturn(saved))
-                .doOnNext(kernelAccountingService::reflectPaidInvoiceInBackground);
+                .doOnNext(accountingLedger::recordPaidInvoice)
+                .flatMap(saved -> schoolPayout.onInvoicePaid(saved)
+                        .onErrorResume(e -> {
+                            log.warn("Reversement de la facture {} non déclenché : {}",
+                                    saved.getPaymentReference(), e.getMessage());
+                            return Mono.empty();
+                        })
+                        .thenReturn(saved));
     }
 
     private Mono<Void> activateEnrollment(Invoice invoice) {

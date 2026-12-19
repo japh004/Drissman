@@ -4,7 +4,7 @@ import com.drissman.domain.entity.Vehicle;
 import com.drissman.domain.entity.VehiclePosition;
 import com.drissman.domain.repository.VehiclePositionRepository;
 import com.drissman.domain.repository.VehicleRepository;
-import com.drissman.kernel.KernelResourceService;
+import com.drissman.domain.port.VehicleRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,7 +35,7 @@ class VehicleServiceTest {
     @Mock
     private VehiclePositionRepository positionRepository;
     @Mock
-    private KernelResourceService kernelResourceService;
+    private VehicleRegistry vehicleRegistry;
 
     @InjectMocks
     private VehicleService vehicleService;

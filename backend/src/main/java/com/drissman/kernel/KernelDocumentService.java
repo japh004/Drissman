@@ -1,5 +1,8 @@
 package com.drissman.kernel;
 
+import com.drissman.domain.port.KycDocumentArchive;
+import com.drissman.domain.port.KycDocumentArchive.DocumentRef;
+
 import com.drissman.domain.entity.School;
 import com.drissman.domain.entity.User;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +31,7 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class KernelDocumentService {
+public class KernelDocumentService implements KycDocumentArchive {
 
     private final KernelClient kernelClient;
     private final KernelFileService kernelFileService;
@@ -39,13 +42,12 @@ public class KernelDocumentService {
     /** Cible personnelle : s'attache SANS organisation (doc kernel §8bis). */
     public static final String TARGET_USER = "USER";
 
-    /** Références kernel d'une pièce miroitée (null si non abouti). */
-    public record DocumentRef(UUID kernelFileId, UUID documentLinkId) {}
 
     /**
      * Archive le fichier puis le rattache au Document-hub de l'organisation de
      * l'école. Renvoie les références kernel, ou Mono.empty() en best-effort.
      */
+    @Override
     public Mono<DocumentRef> archiveAndAttach(User schoolAdmin, School school, byte[] bytes,
                                               String filename, String contentType, String category,
                                               boolean personal, UUID subjectKernelUserId) {
@@ -109,6 +111,7 @@ public class KernelDocumentService {
      * Revue d'une pièce par le super-admin (approbation/rejet), miroitée au
      * document-governance du kernel. Best-effort en arrière-plan.
      */
+    @Override
     public Mono<Void> review(User reviewer, UUID documentLinkId, String reviewStatus, String notes) {
         if (documentLinkId == null) {
             return Mono.empty();
