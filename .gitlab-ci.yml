@@ -15,10 +15,11 @@ stages:
 variables:
   GIT_DEPTH: "0"
   IMAGE: "drissman/backend"
+  FRONT_IMAGE_NAME: "drissman/frontend"
   DEPLOY_DIR: "/home/gi/drissman"
   IMMUTABLE_TAG: "${CI_COMMIT_BRANCH}_${CI_COMMIT_SHORT_SHA}"
 
-# Barrière qualité : les tests unitaires du backend (19) doivent passer
+# Barrière qualité : les tests unitaires du backend doivent passer
 # avant tout build/déploiement. Pas de Docker requis (mocks Mockito).
 Backend-tests:
   stage: test
@@ -49,6 +50,8 @@ Build-image:
     DOCKER_BUILDKIT: "1"
   script:
     - docker build -t "$IMAGE:$IMMUTABLE_TAG" -t "$IMAGE:$CI_COMMIT_BRANCH" ./backend
+    # Frontend : l'URL du backend est bakée dans le bundle au build.
+    - docker build --build-arg NEXT_PUBLIC_API_URL=https://drisman.yowyob.com/drissman-api -t "$FRONT_IMAGE_NAME:$IMMUTABLE_TAG" -t "$FRONT_IMAGE_NAME:$CI_COMMIT_BRANCH" ./frontend
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
 
@@ -70,6 +73,7 @@ deploy:
         set -e
         cd '${DEPLOY_DIR}'
         export APP_IMAGE='$IMAGE:$IMMUTABLE_TAG'
+        export FRONT_IMAGE='$FRONT_IMAGE_NAME:$IMMUTABLE_TAG'
         docker compose -f docker-compose.prod.yml up -d
         docker compose -f docker-compose.prod.yml ps
         docker image prune -f

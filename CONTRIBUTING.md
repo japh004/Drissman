@@ -34,14 +34,14 @@ Les commits suivent les [Conventional Commits](https://www.conventionalcommits.o
 ### Backend
 ```bash
 cd backend
-# Charge les données de démo (seeds taguées context:dev). Sans cette variable,
-# le défaut est 'prod' : aucune donnée de démo.
-export LIQUIBASE_CONTEXTS=dev
-# IMPORTANT : en local, coupez le Kernel. Sinon chaque compte créé sur votre
-# machine crée aussi un vrai compte miroir chez Yowyob.
-export KERNEL_BASE_URL=http://127.0.0.1:9
+# Une seule fois : configuration locale (gitignorée). Elle fournit le JWT_SECRET
+# de dev (obligatoire, aucun défaut versionné), coupe le Kernel (sinon chaque
+# compte de test crée un vrai compte chez Yowyob) et charge les données de démo.
+cp src/main/resources/application-local.properties.example src/main/resources/application-local.properties
 mvn spring-boot:run
 ```
+- Sans `application-local.properties` (ou `JWT_SECRET` dans l'environnement), le backend **refuse de démarrer** : c'est voulu.
+- La création d'un Super Admin est désactivée tant que `app.superadmin.secret` n'est pas renseigné.
 - Si votre PostgreSQL écoute sur le port **5432** (installation native), ajoutez `SPRING_R2DBC_URL=r2dbc:postgresql://127.0.0.1:5432/drissman` et `SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/drissman`.
 - Le backend écoute sur `http://localhost:8080`, et `GET /api/health` doit répondre `UP`.
 - Sous PowerShell, remplacez `export X=…` par `$env:X="…"`.
